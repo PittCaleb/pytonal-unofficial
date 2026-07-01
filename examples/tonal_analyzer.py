@@ -1,6 +1,5 @@
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List, Tuple
 from collections import defaultdict
-from datetime import datetime
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -11,15 +10,13 @@ class TonalData:
     """
 
     def __init__(self):
-        # Profile specific attributes
         self.first_name: Optional[str] = None
         self.username: Optional[str] = None
         self.total_workouts: int = 0
         self.total_volume: int = 0
 
-        # Data storage
         self.strength_data: Dict[str, Any] = {}
-        self.workouts: list = []
+        self.workouts: List[Dict[str, Any]] = []
         self.movement_map: Dict[str, Dict[str, Any]] = {}
 
     def load_profile(self, profile_payload: Dict[str, Any]) -> None:
@@ -43,7 +40,7 @@ class TonalData:
         else:
             print("Profile data not loaded yet.\n")
 
-    def load_strength_scores(self, strength_payload: list) -> None:
+    def load_strength_scores(self, strength_payload: List[Dict[str, Any]]) -> None:
         """Extracts and stores strength scores into a structured dictionary."""
         self.strength_data = {}
 
@@ -82,12 +79,11 @@ class TonalData:
                 print(f"  - {family}: {score}")
         print("-" * 23 + "\n")
 
-    def load_workouts(self, workouts_payload: list) -> None:
+    def load_workouts(self, workouts_payload: List[Dict[str, Any]]) -> None:
         """Stores workouts in reverse chronological order using the workout's specific timezone."""
         processed_workouts = []
 
         for workout in workouts_payload:
-            # 1. Get the timezone string from the workout, default to NY if missing
             tz_str = workout.get("timezone", "America/New_York")
 
             try:
@@ -95,39 +91,32 @@ class TonalData:
             except ZoneInfoNotFoundError:
                 local_tz = ZoneInfo("America/New_York")
 
-            # 2. Parse the UTC timestamp
             utc_str = workout.get("beginTime", "").replace("Z", "")
             if utc_str:
-                # Use 'fromisoformat' which handles the 'Z' (UTC) if present,
-                # or we manually ensure UTC context
                 dt_utc = datetime.fromisoformat(utc_str).replace(tzinfo=ZoneInfo("UTC"))
-
-                # 3. Convert to the specific timezone of that workout
                 dt_local = dt_utc.astimezone(local_tz)
 
-                # Store the localized date and a human-readable local time string
+                # Store the actual localized strings back into the object
                 workout["local_date"] = dt_local.strftime("%Y-%m-%d")
                 workout["local_time"] = dt_local.strftime("%H:%M:%S")
 
             processed_workouts.append(workout)
 
-        # Store reversed for Newest -> Oldest
-        self.workouts = processed_workouts[::-1]
+        # Explicitly sort by beginTime descending to guarantee newest workouts always sit at index 0
+        self.workouts = sorted(processed_workouts, key=lambda x: x.get("beginTime", ""), reverse=True)
 
     def print_recent_workouts(self, count: int = 5) -> None:
-        """Prints a clean summary of the most recent workouts."""
+        """Prints a clean summary of the most recent workouts using properly localized timestamps."""
         if not self.workouts:
             print("No workout data loaded.\n")
             return
 
         print(f"=== Last {count} Workouts ===")
-        # Now self.workouts[0] is guaranteed to be the latest
         recent = self.workouts[:count]
 
         for i, workout in enumerate(recent, 1):
-            raw_time = workout.get("beginTime", "")
-            date_str = raw_time[:10] if raw_time else "Unknown Date"
-            time_str = raw_time[11:19] if raw_time else "Unknown Time"
+            date_str = workout.get("local_date", "Unknown Date")
+            time_str = workout.get("local_time", "Unknown Time")
 
             volume = workout.get("totalVolume", 0)
             duration = workout.get("totalDuration", 0)
@@ -138,7 +127,6 @@ class TonalData:
 
     def display_workout_details(self, workout_dict: Dict[str, Any]) -> None:
         """Groups and displays workout details by Block and Movement with compact metrics."""
-
         print("\n=== Workout Summary ===")
         print(f"Recovery Mode:    {workout_dict.get('recoveryWeight')}")
         print(f"Total Duration:   {workout_dict.get('totalDuration', 0)} seconds")
@@ -156,11 +144,10 @@ class TonalData:
             for movement_id, sets in grouped_data[block_num].items():
 
                 movement_data = self.movement_map.get(movement_id, {})
-                movement_name = movement_data.get("name", f"ID: {movement_id[:8]}")
+                movement_name = movement_data.get("name", f"ID: {str(movement_id)[:8]}")
                 print(f"  Movement: {movement_name}")
 
                 for s in sets:
-                    # Flags (Compact)
                     modes = []
                     if s.get("warmUp"): modes.append("W")
                     if s.get("dropSet"): modes.append("D")
@@ -169,17 +156,14 @@ class TonalData:
                     if s.get("eccentric"): modes.append("E")
                     mode_str = f"[{''.join(modes)}]" if modes else ""
 
-                    # Weights
                     max_wt = s.get("maxWeight", 0)
                     extra_wt = (s.get("romWeight") or s.get("chainsWeight") or s.get("eccentricWeight") or 0)
                     weight_str = f"{max_wt:.1f}" + (f"({extra_wt:.1f})" if extra_wt > 0 else "")
 
-                    # Metrics: formatted to 1 decimal, max 999.9
                     rir = min(s.get("repsInReserve", 0), 999.9)
                     orm = min(s.get("oneRepMax", 0), 999.9)
                     sug_wt = min(s.get("suggestedWeight", 0), 999.9)
 
-                    # Compact Output
                     print(f"    R{s.get('round', 0)}/S{s.get('setGroup', 0)} "
                           f"{mode_str:<8} | Wt:{weight_str:>8} | "
                           f"Reps: {s.get('repCount', 0):<2} | "
@@ -189,15 +173,14 @@ class TonalData:
                           f"Sug:{sug_wt:>5.1f}")
         print("\n" + "-" * 75 + "\n")
 
-    def load_movement_catalog(self, catalog_list: list) -> None:
+    def load_movement_catalog(self, catalog_list: List[Dict[str, Any]]) -> None:
         """Stores the full movement objects for deep-dive lookup."""
         for m in catalog_list:
             m_id = m.get("id")
             if m_id:
-                # Store the entire dictionary 'm' as the value
                 self.movement_map[m_id] = m
 
-    def workout_analysis(self, last_workouts: Optional[int] = None, since_workouts: Optional[str] = None) -> tuple[list, int]:
+    def workout_analysis(self, last_workouts: Optional[int] = None, since_workouts: Optional[str] = None) -> Tuple[List[Dict[str, Any]], int]:
         """
         Analyzes workouts and returns movement metrics (Count, Max 1RM, Last 1RM, and Date).
         """
@@ -208,34 +191,32 @@ class TonalData:
         elif since_workouts:
             target_workouts = [w for w in target_workouts if w.get("local_date", "") >= since_workouts]
 
-        workout_count = len(target_workouts)  # Capture this for the header
-
+        workout_count = len(target_workouts)
         movement_stats = {}
 
         for workout in target_workouts:
             workout_date = workout.get("local_date", "0000-00-00")
 
-            # Track stats for movements within this specific workout (de-duplication)
             workout_movements = {}
             for set_act in workout.get("workoutSetActivity", []):
                 m_id = set_act.get("movementId")
-                if not m_id: continue
+                if not m_id:
+                    continue
 
                 if m_id not in workout_movements:
                     workout_movements[m_id] = {"vol": 0, "max_1rm": 0}
 
                 workout_movements[m_id]["vol"] += set_act.get("totalVolume", 0)
-                workout_movements[m_id]["max_1rm"] = max(workout_movements[m_id]["max_1rm"],
-                                                         set_act.get("oneRepMax", 0))
+                workout_movements[m_id]["max_1rm"] = max(workout_movements[m_id]["max_1rm"], set_act.get("oneRepMax", 0))
 
-            # Aggregate into master stats
             for m_id, stats in workout_movements.items():
                 if m_id not in movement_stats:
+                    fallback_name = self.movement_map.get(m_id, {}).get("name", str(m_id)[:8])
                     movement_stats[m_id] = {
                         "id": m_id,
-                        "name": self.movement_map.get(m_id, {}).get("name", m_id[:8]),
+                        "name": fallback_name,
                         "count": 0,
-                        "total_vol": 0,  # Ensure this key is initialized
+                        "total_vol": 0,
                         "total_reps": 0,
                         "max_1rm": 0,
                         "last_1rm": 0,
@@ -243,12 +224,11 @@ class TonalData:
                     }
 
                 movement_stats[m_id]["count"] += 1
-                # Add this line to update the volume
                 movement_stats[m_id]["total_vol"] += stats["vol"]
-
                 movement_stats[m_id]["max_1rm"] = max(movement_stats[m_id]["max_1rm"], stats["max_1rm"])
 
-                # Keep track of the most recent 1RM
+                # Since list is ordered newest-to-oldest via load_workouts, the first time we see
+                # a movement date greater-than-or-equal-to the default layout, it captures properly.
                 if workout_date >= movement_stats[m_id]["last_date"]:
                     movement_stats[m_id]["last_date"] = workout_date
                     movement_stats[m_id]["last_1rm"] = stats["max_1rm"]

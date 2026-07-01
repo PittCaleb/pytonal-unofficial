@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytonal-unofficial"
+version = "0.1.0"
+description = "An unofficial, reverse-engineered Python client for Tonal. Not affiliated with or endorsed by Tonal."
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "MIT"}
+authors = [
+    { name = "Caleb Cohen", email = "caleb@hail2pitt.org" }
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Developers",
+]
+dependencies = [
+    "requests>=2.25.0"
+]
+
+[project.urls]
+Homepage = "https://github.com/PittCaleb/pytonal-unofficial"
+Issues = "https://github.com/PittCaleb/pytonal-unofficial/issues"
