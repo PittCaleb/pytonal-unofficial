@@ -1,0 +1,81 @@
+name: Tests
+
+# Runs the test suite on every pull request (and on pushes to master). On a PR it also
+# posts one comment with the coverage % and the uncovered lines, updated on each push,
+# plus a "coverage" status with the % in the PR's checks list.
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write   # the coverage comment
+  statuses: write        # the "coverage" status
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest and newest supported; coverage is reported from the newest.
+        python-version: ["3.9", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install -e ".[test]"
+      - name: Tests with coverage
+        run: python -m coverage run -m pytest
+
+      # Only after the tests pass, and only once: coverage % in the log and on the run's summary page
+      - name: Coverage report
+        if: matrix.python-version == '3.14'
+        run: |
+          python -m coverage report
+          TOTAL=$(python -m coverage report --format=total)
+          echo "TOTAL=$TOTAL" >> "$GITHUB_ENV"
+          {
+            echo "<!-- coverage-report -->"
+            echo "## Test coverage: ${TOTAL}%"
+            echo
+            python -m coverage report --format=markdown
+            echo
+            echo "<sub>Missing = uncovered line numbers. Commit ${{ github.event.pull_request.head.sha || github.sha }}, [run details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).</sub>"
+          } > coverage-comment.md
+          cat coverage-comment.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Shows as a "coverage" check with the % in the PR's checks list (and on the commit)
+      - name: Post coverage status
+        if: matrix.python-version == '3.14'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          gh api "repos/${{ github.repository }}/statuses/$SHA" \
+            -f state=success -f context=coverage \
+            -f description="${TOTAL}% of lines covered" \
+            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+      # One comment per PR, edited in place on later pushes. Skipped for forks, whose token can't write.
+      - name: Comment coverage on the PR
+        if: matrix.python-version == '3.14' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          EXISTING=$(gh api "repos/${{ github.repository }}/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- coverage-report -->"))) | .id' | head -n1)
+          if [ -n "$EXISTING" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$EXISTING" -F body=@coverage-comment.md > /dev/null
+          else
+            gh pr comment "$PR" --repo "${{ github.repository }}" --body-file coverage-comment.md
+          fi

@@ -2,7 +2,7 @@
 
 > **⚠️ Disclaimer:** This is an unofficial, reverse-engineered Python client for Tonal. It is not affiliated with, endorsed by, or connected to Tonal in any way. 
 >
-> **🙏 Acknowledgments:** This project was made possible by, and is heavily based on, the reverse-engineering work of [Jeff Otano](https://github.com/JeffOtano) and their [roni AI Application](https://github.com/JeffOtano/roni). 
+> **🙏 Acknowledgments:** This project was made possible by, and is heavily based on, the reverse-engineering work of [Jeff Otano](https://github.com/JeffOtano), first in their roni AI application and now in [tonal-mcp](https://github.com/JeffOtano/tonal-mcp) (MIT licensed), whose workout builder this package ports to Python.
 
 `pytonal-unofficial` is a lightweight Python wrapper around Tonal's internal API. It allows users to authenticate, retrieve their workout history, analyze strength scores, and explore the movement catalog programmatically.
 
@@ -51,29 +51,83 @@ recent_workouts = client.get_last_workouts(num=5)
 ```
 
 ## Available Methods
-Once authenticated and initialized via get_profile(), the following methods are available to pull your data:
+Once authenticated and initialized via get_profile(), the following methods are available.
+
+### Session
+- login(): Signs in with email and password and stores the ID and refresh tokens.
+- refresh(): Gets a new ID token from the refresh token (falls back to login()). Called automatically when the token expires or the API answers 401.
+- logout(): Revokes the refresh token with Auth0 and clears the session.
+- close(): Closes the HTTP session (also done by `with TonalClient() as client:`).
+
+GET and DELETE requests are retried on 5xx, 429 and network errors. Creates are never retried automatically, so a workout is never saved twice. Every request has a timeout. API errors raise `TonalApiError` (a `requests.HTTPError` with `.status` and `.body`); rejected credentials raise `TonalAuthError`.
 
 ### Core User Data
 - get_profile(): Fetches the user profile and internal User ID.
+- get_user(): Fetches the full user record (height, weight, workout preferences).
 - get_strength_scores(): Fetches the user's current detailed strength score breakdown.
 - get_strength_distribution(): Fetches the global Strength Score distribution.
 - get_strength_history(limit=200): Fetches the user's historical strength score changes.
 - get_muscle_readiness(): Fetches current muscle readiness/fatigue levels.
+- get_daily_metrics(days=30): Per-day volume, workouts, duration and time under tension.
+- get_statistics(): Lifetime totals for volume, workouts, movements and programs.
+- get_current_streak(): Current and longest weekly streaks.
+- get_goals() / get_goal_metrics(): Tonal's training goals and the metrics that score them.
+- get_metric_scores() / get_target_scores(): The user's weekly goal-metric scores and target ranges.
 
-### Workout Data
+### Workout History
 - get_last_workouts(num=5): Retrieves the N most recent workouts.
 - get_all_workout_activities(): Paginates through and retrieves the user's entire workout history.
 - get_workout_activities(offset=0, limit=20): Fetches a specific page of workout activities.
 - get_workout_detail(activity_id): Fetches highly granular details for a specific workout.
+- get_workout_summaries(offset=0, limit=20): Tonal workout summaries, newest first.
 - get_formatted_summary(summary_id): Fetches a structured overview of a completed activity.
-- get_custom_workouts(): Retrieves the user's programmed custom workouts.
 - get_external_activities(limit=20): Fetches synced external workouts (e.g., Apple Watch, Strava).
+
+### Calendar
+- get_calendar(start_date, end_date): The Tonal calendar between two dates (upcoming days only).
+- get_workout_signups(): Every workout on the calendar, one entry per workout and day.
+- schedule_workout(workout_id, date): Adds a workout to the calendar (won't double-book).
+- unschedule_workout(workout_id, date=None): Removes it from one date, or from every upcoming date.
+- delete_workout_signup(signup_id): Removes one calendar entry.
+
+### Custom Workouts
+- get_custom_workouts(): Lists the user's custom workouts.
+- get_custom_workout(workout_id): One custom workout, with its sets.
+- build_workout_sets(blocks): Turns a simple block description into Tonal's set rows (see below).
+- get_workout_estimate(sets): How long a workout would take, without saving it.
+- create_custom_workout(title, sets): Saves a new custom workout.
+- update_custom_workout(workout_id, sets, title=None): Replaces a custom workout's sets, keeping its ID.
+- delete_custom_workout(workout_id): Permanently deletes a custom workout.
+- share_custom_workout(workout_id): Returns a deep link that opens the workout in the Tonal app.
+
+```python
+blocks = [
+    {"exercises": [  # a superset: exercises alternate round by round
+        {"name": "Bench Press", "sets": 3, "reps": 10},
+        {"name": "Bent Over Row", "sets": 3, "reps": 10, "spotter": True},
+    ]},
+    {"exercises": [{"name": "Plank", "sets": 2, "duration": 45}]},  # timed movement, seconds
+]
+sets = client.build_workout_sets(blocks)          # names must match Tonal's movement catalog
+print(client.get_workout_estimate(sets))           # {"duration": seconds}
+workout = client.create_custom_workout("Push Day", sets)
+client.schedule_workout(workout["id"], "2027-01-04")
+```
 
 ### Catalog & Explore
 - get_movement_catalog(): Retrieves the master catalog of all Tonal exercises and movements.
+- get_library_workouts() / get_library_workout(workout_id): Tonal's guided workout library.
+- get_coaches(): The list of Tonal coaches.
 - get_training_types(): Fetches the list of available training modalities (Strength, Yoga, etc.).
-- get_asset_detail(asset_id): Fetches metadata for specific Tonal assets like video clips.
-- explore_workouts(**kwargs): Explores the master Tonal workout catalog.
+- get_asset_detail(asset_id): Fetches metadata for specific Tonal assets like video clips (untested).
+- explore_workouts(**kwargs): Explores the Tonal workout catalog (untested).
+
+## Running the Tests
+The tests mock every HTTP call, so they never touch a real Tonal account.
+```bash
+pip install -e ".[test]"
+pytest
+```
 
 ## Debug Mode
 If you want visibility into the API calls being made, instantiate the client with debug=True. This will utilize Python's logging module to output request URLs, pagination progress, and authentication status to the console.
