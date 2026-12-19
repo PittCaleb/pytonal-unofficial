@@ -332,3 +332,21 @@ def test_token_client_cannot_log_in_after_logout(mocked):
     with pytest.raises(TonalAuthError):
         c.get_statistics()
     assert len(mocked.calls) == 0
+
+
+def test_get_activities_pages_with_query_params(client, mocked):
+    mocked.get(f"{API}/v6/users/{USER}/activities",
+               match=[matchers.query_param_matcher({"offset": "200", "limit": "50"})],
+               json=[{"activityId": "a1", "workoutPreview": {"programName": "Blueprint"}}, "junk"])
+    assert client.get_activities(offset=200, limit=50) == [
+        {"activityId": "a1", "workoutPreview": {"programName": "Blueprint"}}]
+
+
+def test_get_all_activities_stops_on_a_short_page(client, mocked):
+    mocked.get(f"{API}/v6/users/{USER}/activities",
+               match=[matchers.query_param_matcher({"offset": "0", "limit": "2"})],
+               json=[{"activityId": "a1"}, {"activityId": "a2"}])
+    mocked.get(f"{API}/v6/users/{USER}/activities",
+               match=[matchers.query_param_matcher({"offset": "2", "limit": "2"})],
+               json=[{"activityId": "a3"}])
+    assert [a["activityId"] for a in client.get_all_activities(page_size=2)] == ["a1", "a2", "a3"]
