@@ -265,3 +265,70 @@ def test_logout_revokes_refresh_token(client, mocked):
     assert client.logout() is True
     assert client.id_token is None and client.refresh_token is None
     assert "Authorization" not in client.session.headers
+
+
+# --- offline_access and token-only clients ---
+
+def _scope_of(call):
+    return json.loads(call.request.body)["scope"]
+
+
+def test_login_requests_refresh_token_by_default(mocked):
+    mocked.post(TonalClient.AUTH_URL, json={"id_token": TOKEN, "refresh_token": "r1"})
+    c = TonalClient(email="a@example.com", password="pw", client_id="cid")
+    c.login()
+    assert _scope_of(mocked.calls[0]) == "openid profile email offline_access"
+
+
+def test_login_without_offline_access_skips_refresh_token(mocked):
+    mocked.post(TonalClient.AUTH_URL, json={"id_token": TOKEN})
+    c = TonalClient(email="a@example.com", password="pw", client_id="cid", offline_access=False)
+    c.login()
+    assert _scope_of(mocked.calls[0]) == "openid profile email"
+    assert c.refresh_token is None
+
+
+def test_from_token_needs_no_credentials_and_ignores_env(mocked, monkeypatch):
+    monkeypatch.setenv("TONAL_EMAIL", "env@example.com")
+    monkeypatch.setenv("TONAL_PASSWORD", "env-pw")
+    c = TonalClient.from_token(TOKEN, user_id=USER)
+    assert c.email is None and c.password is None and c.refresh_token is None
+    assert c.user_id == USER
+    mocked.get(f"{API}/v6/users/{USER}/statistics", json={"ok": True})
+    assert c.get_statistics() == {"ok": True}
+    assert mocked.calls[0].request.headers["Authorization"] == f"Bearer {TOKEN}"
+
+
+def test_from_token_without_user_id_still_needs_profile():
+    c = TonalClient.from_token(TOKEN)
+    with pytest.raises(ValueError, match="get_profile"):
+        c.get_statistics()
+
+
+def test_from_token_rejects_empty_token():
+    with pytest.raises(TonalAuthError):
+        TonalClient.from_token("")
+
+
+def test_expired_token_client_raises_without_contacting_tonal(mocked):
+    # The mocked fixture fails the test if any request is sent.
+    c = TonalClient.from_token(make_jwt(time.time() - 10), user_id=USER)
+    with pytest.raises(TonalAuthError, match="Sign in again"):
+        c.get_statistics()
+    assert len(mocked.calls) == 0
+
+
+def test_rejected_token_client_raises_without_trying_login(mocked):
+    c = TonalClient.from_token(TOKEN, user_id=USER)
+    mocked.get(f"{API}/v6/users/{USER}/statistics", status=401)
+    with pytest.raises(TonalAuthError):
+        c.get_statistics()
+    assert [call.request.url for call in mocked.calls] == [f"{API}/v6/users/{USER}/statistics"]
+
+
+def test_token_client_cannot_log_in_after_logout(mocked):
+    c = TonalClient.from_token(TOKEN, user_id=USER)
+    assert c.logout() is False  # nothing to revoke
+    with pytest.raises(TonalAuthError):
+        c.get_statistics()
+    assert len(mocked.calls) == 0
