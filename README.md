@@ -10,7 +10,7 @@
 
 ## Installation
 
-You can install the package via pip:
+Requires Python 3.10 or newer. You can install the package via pip:
 
 ```bash
 pip install pytonal-unofficial
