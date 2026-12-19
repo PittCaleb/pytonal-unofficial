@@ -18,3 +18,7 @@ ENV/
 
 # Your local Tonal data (CRITICAL)
 *.json
+# Test coverage
+.coverage
+coverage-comment.md
+.pytest_cache/
