@@ -89,6 +89,7 @@ class TonalClient:
         "library_workouts": "/v6/workouts",
         "library_workout": "/v6/workouts/{workout_id}",
         "coaches": "/v6/coaches",
+        "program": "/v6/programs/{program_id}",
         "training_types": "/v6/training-types",
         "goals": "/v6/goals",
         "goal_metrics": "/v6/goal-metrics",
@@ -611,7 +612,12 @@ class TonalClient:
         return items
 
     def get_activities(self, offset: int = 0, limit: int = 100) -> List[Dict[str, Any]]:
-        """Fetches a page of the user's activity feed, newest first.
+        """Fetches the user's activity feed, newest first.
+
+        Tonal sends only the newest 50 entries here, whatever ``offset`` and ``limit`` say, and
+        those include outside activities (Apple Watch and the like). For older workouts, use
+        get_library_workout(workoutId) for the coach and program IDs, then get_program() and
+        get_coaches() for their names.
 
         Each Tonal workout entry has an ``activityId`` (the workout activity's ID) and a
         ``workoutPreview`` naming the workout (``workoutTitle``), its ``programName`` and
@@ -621,15 +627,30 @@ class TonalClient:
         payload = self._fetch_endpoint("activities", query_params={"offset": offset, "limit": limit})
         return [entry for entry in self._extract_entries(payload) if isinstance(entry, dict)]
 
-    def get_all_activities(self, page_size: int = 100, max_pages: int = 200) -> List[Dict[str, Any]]:
-        """Fetches the whole activity feed, page by page, until a short page comes back."""
+    def get_all_activities(self, page_size: int = 100, max_pages: int = 500) -> List[Dict[str, Any]]:
+        """Fetches every entry the activity feed will give, page by page.
+
+        Today that is only the newest 50 (see get_activities). This stops at an empty page or at
+        one with nothing new in it, so it costs one extra request when Tonal ignores paging.
+        """
         activities: List[Dict[str, Any]] = []
+        seen: set = set()
+        offset = 0
         for _ in range(max_pages):
-            page = self.get_activities(offset=len(activities), limit=page_size)
-            activities.extend(page)
-            if len(page) < page_size:
+            page = self.get_activities(offset=offset, limit=page_size)
+            if not page:
                 break
+            new = [a for a in page if self._activity_key(a) not in seen]
+            if not new:
+                break
+            seen.update(self._activity_key(a) for a in new)
+            activities.extend(new)
+            offset += len(page)
         return activities
+
+    @staticmethod
+    def _activity_key(activity: Dict[str, Any]) -> Any:
+        return activity.get("activityId") or activity.get("id") or repr(sorted(activity.items()))
 
     def get_external_activities(self, limit: int = 20) -> Any:
         """Fetches linked external workouts (e.g., Strava/Apple Watch synced metrics)."""
@@ -652,6 +673,10 @@ class TonalClient:
     def get_library_workout(self, workout_id: str) -> Dict[str, Any]:
         """Fetches one guided library workout, including its sets."""
         return self._fetch_endpoint("library_workout", path_kwargs={"workout_id": workout_id})
+
+    def get_program(self, program_id: str) -> Dict[str, Any]:
+        """Fetches one program: its ``name``, ``coachId`` and ``coachIds``, among other details."""
+        return self._fetch_endpoint("program", path_kwargs={"program_id": program_id})
 
     def get_coaches(self) -> List[Dict[str, Any]]:
         """Fetches the list of Tonal coaches."""

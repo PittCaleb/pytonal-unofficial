@@ -104,8 +104,8 @@ GET and DELETE requests are retried on 5xx, 429 and network errors. Creates are 
 - get_workout_activities(offset=0, limit=20): Fetches a specific page of workout activities.
 - get_workout_detail(activity_id): Fetches highly granular details for a specific workout.
 - get_workout_summaries(offset=0, limit=20): Tonal workout summaries, newest first.
-- get_activities(offset=0, limit=100): The activity feed, newest first. Each workout's `workoutPreview` names its program, coach, title, level and target area.
-- get_all_activities(): The whole activity feed, page by page.
+- get_activities(): The activity feed, newest first. Each workout's `workoutPreview` names its program, coach, title, level and target area. Tonal sends only the newest 50 entries.
+- get_all_activities(): Every entry the feed will give (today, the newest 50).
 - get_formatted_summary(summary_id): Fetches a structured overview of a completed activity.
 - get_external_activities(limit=20): Fetches synced external workouts (e.g., Apple Watch, Strava).
 
@@ -143,6 +143,7 @@ client.schedule_workout(workout["id"], "2027-01-04")
 ### Catalog & Explore
 - get_movement_catalog(): Retrieves the master catalog of all Tonal exercises and movements.
 - get_library_workouts() / get_library_workout(workout_id): Tonal's guided workout library.
+- get_program(program_id): One program, with its name and coach IDs.
 - get_coaches(): The list of Tonal coaches.
 - get_training_types(): Fetches the list of available training modalities (Strength, Yoga, etc.).
 - get_asset_detail(asset_id): Fetches metadata for specific Tonal assets like video clips (untested).
