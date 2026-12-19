@@ -342,11 +342,20 @@ def test_get_activities_pages_with_query_params(client, mocked):
         {"activityId": "a1", "workoutPreview": {"programName": "Blueprint"}}]
 
 
-def test_get_all_activities_stops_on_a_short_page(client, mocked):
-    mocked.get(f"{API}/v6/users/{USER}/activities",
-               match=[matchers.query_param_matcher({"offset": "0", "limit": "2"})],
-               json=[{"activityId": "a1"}, {"activityId": "a2"}])
-    mocked.get(f"{API}/v6/users/{USER}/activities",
-               match=[matchers.query_param_matcher({"offset": "2", "limit": "2"})],
-               json=[{"activityId": "a3"}])
-    assert [a["activityId"] for a in client.get_all_activities(page_size=2)] == ["a1", "a2", "a3"]
+def test_get_all_activities_keeps_paging_past_short_pages(client, mocked):
+    for offset, ids in [(0, ["a1", "a2"]), (2, ["a3"]), (3, [])]:
+        mocked.get(f"{API}/v6/users/{USER}/activities",
+                   match=[matchers.query_param_matcher({"offset": str(offset), "limit": "5"})],
+                   json=[{"activityId": i} for i in ids])
+    assert [a["activityId"] for a in client.get_all_activities(page_size=5)] == ["a1", "a2", "a3"]
+
+
+def test_get_all_activities_stops_when_a_page_repeats(client, mocked):
+    mocked.get(f"{API}/v6/users/{USER}/activities", json=[{"activityId": "a1"}, {"activityId": "a2"}])
+    assert [a["activityId"] for a in client.get_all_activities(page_size=2)] == ["a1", "a2"]
+    assert len(mocked.calls) == 2
+
+
+def test_get_program(client, mocked):
+    mocked.get(f"{API}/v6/programs/p%201", json={"id": "p 1", "name": "Built to Last"})
+    assert client.get_program("p 1")["name"] == "Built to Last"
