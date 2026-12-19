@@ -104,6 +104,8 @@ GET and DELETE requests are retried on 5xx, 429 and network errors. Creates are 
 - get_workout_activities(offset=0, limit=20): Fetches a specific page of workout activities.
 - get_workout_detail(activity_id): Fetches highly granular details for a specific workout.
 - get_workout_summaries(offset=0, limit=20): Tonal workout summaries, newest first.
+- get_activities(offset=0, limit=100): The activity feed, newest first. Each workout's `workoutPreview` names its program, coach, title, level and target area.
+- get_all_activities(): The whole activity feed, page by page.
 - get_formatted_summary(summary_id): Fetches a structured overview of a completed activity.
 - get_external_activities(limit=20): Fetches synced external workouts (e.g., Apple Watch, Strava).
 

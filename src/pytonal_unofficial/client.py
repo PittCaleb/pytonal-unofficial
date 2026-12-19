@@ -69,6 +69,7 @@ class TonalClient:
         "metric_scores": "/v6/users/{user_id}/metric-scores",
         "target_scores": "/v6/users/{user_id}/target-scores",
         # Workout history
+        "activities": "/v6/users/{user_id}/activities",
         "workout_activities": "/v6/users/{user_id}/workout-activities",
         "workout_detail": "/v6/users/{user_id}/workout-activities/{activity_id}",
         "workout_summaries": "/v6/users/{user_id}/workout-summaries",
@@ -608,6 +609,27 @@ class TonalClient:
         """Fetches a page of Tonal workout summaries (Tonal workouts only, newest first)."""
         items, _ = self._fetch_page("workout_summaries", offset, limit)
         return items
+
+    def get_activities(self, offset: int = 0, limit: int = 100) -> List[Dict[str, Any]]:
+        """Fetches a page of the user's activity feed, newest first.
+
+        Each Tonal workout entry has an ``activityId`` (the workout activity's ID) and a
+        ``workoutPreview`` naming the workout (``workoutTitle``), its ``programName`` and
+        ``coachName``, ``level``, ``targetArea``, ``workoutType`` and ``isGuidedWorkout``,
+        which the workout-activities and workout-summaries lists don't carry.
+        """
+        payload = self._fetch_endpoint("activities", query_params={"offset": offset, "limit": limit})
+        return [entry for entry in self._extract_entries(payload) if isinstance(entry, dict)]
+
+    def get_all_activities(self, page_size: int = 100, max_pages: int = 200) -> List[Dict[str, Any]]:
+        """Fetches the whole activity feed, page by page, until a short page comes back."""
+        activities: List[Dict[str, Any]] = []
+        for _ in range(max_pages):
+            page = self.get_activities(offset=len(activities), limit=page_size)
+            activities.extend(page)
+            if len(page) < page_size:
+                break
+        return activities
 
     def get_external_activities(self, limit: int = 20) -> Any:
         """Fetches linked external workouts (e.g., Strava/Apple Watch synced metrics)."""
