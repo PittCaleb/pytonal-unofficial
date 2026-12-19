@@ -7,13 +7,18 @@ name = "pytonal-unofficial"
 version = "0.1.0"
 description = "An unofficial, reverse-engineered Python client for Tonal. Not affiliated with or endorsed by Tonal."
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [
     { name = "Caleb Cohen", email = "caleb@hail2pitt.org" }
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Intended Audience :: Developers",
