@@ -100,26 +100,21 @@ class TonalClient:
             email: Optional[str] = None,
             password: Optional[str] = None,
             client_id: Optional[str] = None,
-            debug: bool = False
+            debug: bool = False,
+            offline_access: bool = True,
     ):
         """
         Initializes the Tonal API client. Credentials can be passed directly or
         picked up automatically from environment variables.
+
+        offline_access: when True (the default), login() also asks Tonal for a refresh
+        token, so the session can be renewed without the password. Pass False to receive
+        only a short-lived ID token, e.g. in a web app that must not hold anything that
+        outlives the user's session.
+
+        To use an ID token you already have, with no email or password, see from_token().
         """
-        self.debug = debug
-
-        self.logger = logging.getLogger(__name__)
-        self.logger.handlers.clear()
-
-        if self.debug:
-            self.logger.setLevel(logging.DEBUG)
-            handler = logging.StreamHandler(sys.stdout)
-            formatter = logging.Formatter('%(levelname)s - %(message)s')
-            handler.setFormatter(formatter)
-            self.logger.addHandler(handler)
-        else:
-            self.logger.setLevel(logging.WARNING)
-            self.logger.addHandler(logging.NullHandler())
+        self._setup(debug, offline_access)
 
         self.email = email or os.getenv("TONAL_EMAIL")
         self.password = password or os.getenv("TONAL_PASSWORD")
@@ -137,6 +132,50 @@ class TonalClient:
                 "or set the TONAL_CLIENT_ID environment variable."
             )
 
+    @classmethod
+    def from_token(
+            cls,
+            id_token: str,
+            user_id: Optional[str] = None,
+            client_id: Optional[str] = None,
+            debug: bool = False,
+    ) -> "TonalClient":
+        """
+        Creates a client from an ID token you already have (for example one kept in a web
+        session), with no email or password. Environment credentials are ignored.
+
+        The client never signs in on its own: once the token expires or Tonal rejects it,
+        requests raise TonalAuthError without contacting Tonal's login, and the user has to
+        sign in again. Pass user_id (from an earlier get_profile()) to skip calling
+        get_profile() before user endpoints.
+        """
+        client = cls.__new__(cls)
+        client._setup(debug, offline_access=False)
+        client.email = None
+        client.password = None
+        client.client_id = client_id or os.getenv("TONAL_CLIENT_ID")
+        client._store_tokens({"id_token": id_token})
+        client.user_id = str(user_id) if user_id else None
+        return client
+
+    def _setup(self, debug: bool, offline_access: bool) -> None:
+        """State shared by __init__ and from_token()."""
+        self.debug = debug
+        self.offline_access = offline_access
+
+        self.logger = logging.getLogger(__name__)
+        self.logger.handlers.clear()
+
+        if self.debug:
+            self.logger.setLevel(logging.DEBUG)
+            handler = logging.StreamHandler(sys.stdout)
+            formatter = logging.Formatter('%(levelname)s - %(message)s')
+            handler.setFormatter(formatter)
+            self.logger.addHandler(handler)
+        else:
+            self.logger.setLevel(logging.WARNING)
+            self.logger.addHandler(logging.NullHandler())
+
         self.id_token: Optional[str] = None
         self.refresh_token: Optional[str] = None
         self.token_expires_at: Optional[float] = None
@@ -148,14 +187,21 @@ class TonalClient:
     # --- Authentication ---
 
     def login(self) -> None:
-        """Authenticates with Auth0 using email and password, and stores the ID and refresh tokens."""
+        """
+        Authenticates with Auth0 using email and password and stores the ID token, plus a
+        refresh token when the client was created with offline_access=True.
+        """
+        if not self.email or not self.password:
+            raise TonalAuthError("This client has no email and password, so it cannot sign in. Sign in again.")
+
+        scope = "openid profile email offline_access" if self.offline_access else "openid profile email"
         payload = {
             "client_id": self.client_id,
             "grant_type": "http://auth0.com/oauth/grant-type/password-realm",
             "username": self.email,
             "password": self.password,
             "realm": "Username-Password-Authentication",
-            "scope": "openid profile email offline_access"
+            "scope": scope,
         }
         response = self._auth_post(payload)
         if not response.ok:
@@ -171,9 +217,12 @@ class TonalClient:
     def refresh(self) -> None:
         """
         Gets a fresh ID token. Uses the refresh token when there is one and falls back
-        to a full password login if Tonal no longer accepts it.
+        to a full password login if Tonal no longer accepts it. A client without a
+        password (see from_token()) raises TonalAuthError instead.
         """
         if not self.refresh_token:
+            if not self.password:
+                raise TonalAuthError("The Tonal session has expired. Sign in again.")
             self.login()
             return
 

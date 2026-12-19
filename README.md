@@ -50,11 +50,35 @@ print(scores)
 recent_workouts = client.get_last_workouts(num=5)
 ```
 
+## Signing In Without Keeping Credentials (Web Apps)
+By default, `login()` also asks Tonal for a refresh token, so a long-running script can renew its session without the password. A web app that signs in other people usually shouldn't hold anything that outlives the user's session. Two options support that:
+
+```python
+from pytonal_unofficial import TonalClient, TonalAuthError
+
+# At sign-in: use the password once and ask for no refresh token.
+client = TonalClient(email=email, password=password, client_id=CLIENT_ID, offline_access=False)
+client.login()
+profile = client.get_profile()
+session["tonal_token"], session["tonal_user_id"] = client.id_token, client.user_id
+# Don't keep `client` (it holds the password) past this request.
+
+# On later requests: rebuild a client from the token alone.
+client = TonalClient.from_token(session["tonal_token"], user_id=session["tonal_user_id"])
+try:
+    workouts = client.get_last_workouts(5)
+except TonalAuthError:
+    ...  # the token expired or was rejected: send the user back to sign in
+```
+
+A `from_token()` client has no email or password (environment credentials are ignored), so it never signs in on its own. Once the ID token expires, requests raise `TonalAuthError` without contacting Tonal's login.
+
 ## Available Methods
 Once authenticated and initialized via get_profile(), the following methods are available.
 
 ### Session
-- login(): Signs in with email and password and stores the ID and refresh tokens.
+- login(): Signs in with email and password and stores the ID token, plus a refresh token unless the client was created with `offline_access=False`.
+- TonalClient.from_token(id_token, user_id=None): Creates a client from an existing ID token, with no email or password. It never signs in on its own.
 - refresh(): Gets a new ID token from the refresh token (falls back to login()). Called automatically when the token expires or the API answers 401.
 - logout(): Revokes the refresh token with Auth0 and clears the session.
 - close(): Closes the HTTP session (also done by `with TonalClient() as client:`).
