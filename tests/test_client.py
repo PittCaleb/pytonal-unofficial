@@ -359,3 +359,33 @@ def test_get_all_activities_stops_when_a_page_repeats(client, mocked):
 def test_get_program(client, mocked):
     mocked.get(f"{API}/v6/programs/p%201", json={"id": "p 1", "name": "Built to Last"})
     assert client.get_program("p 1")["name"] == "Built to Last"
+
+
+def test_strength_history_asks_for_the_whole_history_by_default(client, mocked):
+    mocked.get(f"{API}/v6/users/{USER}/strength-scores/history",
+               match=[matchers.query_param_matcher({"limit": "36500"})], json=[{"overall": 1377}])
+    assert client.get_strength_history() == [{"overall": 1377}]
+
+
+def test_strength_history_passes_a_custom_limit(client, mocked):
+    mocked.get(f"{API}/v6/users/{USER}/strength-scores/history",
+               match=[matchers.query_param_matcher({"limit": "30"})], json=[])
+    assert client.get_strength_history(limit=30) == []
+
+
+def test_strength_distribution_for_everyone_sends_no_filter(client, mocked):
+    mocked.get(f"{API}/v6/users/{USER}/strength-scores/distribution",
+               match=[matchers.query_param_matcher({})], json={"percentile": 99})
+    assert client.get_strength_distribution() == {"percentile": 99}
+
+
+@pytest.mark.parametrize("given,sent", [("male", "Male"), ("FEMALE", "Female"), (" Male ", "Male")])
+def test_strength_distribution_normalizes_gender(client, mocked, given, sent):
+    mocked.get(f"{API}/v6/users/{USER}/strength-scores/distribution",
+               match=[matchers.query_param_matcher({"gender": sent})], json={"percentile": 98})
+    assert client.get_strength_distribution(gender=given) == {"percentile": 98}
+
+
+def test_strength_distribution_rejects_other_genders(client):
+    with pytest.raises(ValueError, match="gender must be one of Male, Female"):
+        client.get_strength_distribution(gender="other")

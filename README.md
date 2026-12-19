@@ -89,8 +89,8 @@ GET and DELETE requests are retried on 5xx, 429 and network errors. Creates are 
 - get_profile(): Fetches the user profile and internal User ID.
 - get_user(): Fetches the full user record (height, weight, workout preferences).
 - get_strength_scores(): Fetches the user's current detailed strength score breakdown.
-- get_strength_distribution(): Fetches the global Strength Score distribution.
-- get_strength_history(limit=200): Fetches the user's historical strength score changes.
+- get_strength_distribution(gender=None): Fetches the Strength Score distribution and your percentile, among all members or only "Male" or "Female" members.
+- get_strength_history(limit=36500): Fetches the user's whole Strength Score history (overall, upper, lower, core per workout), newest first. Tonal reads `limit` as roughly days to look back, not a row count, so the default covers everything.
 - get_muscle_readiness(): Fetches current muscle readiness/fatigue levels.
 - get_daily_metrics(days=30): Per-day volume, workouts, duration and time under tension.
 - get_statistics(): Lifetime totals for volume, workouts, movements and programs.

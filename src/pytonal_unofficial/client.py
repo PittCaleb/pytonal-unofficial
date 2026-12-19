@@ -495,13 +495,31 @@ class TonalClient:
         """Fetches the user's detailed strength score."""
         return self._fetch_endpoint("strength_current")
 
-    def get_strength_distribution(self) -> Dict[str, Any]:
-        """Fetches the global Strength Score Distribution."""
-        return self._fetch_endpoint("strength_dist")
+    STRENGTH_GENDERS = ("Male", "Female")
 
-    def get_strength_history(self, **kwargs) -> Any:
-        """Fetches the user's strength score history. Accepts kwargs like limit=200"""
-        params = {"limit": 200}
+    def get_strength_distribution(self, gender: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Fetches how Tonal members' Strength Scores are spread, with the user's overall score and percentile.
+
+        gender narrows the comparison to "Male" or "Female" members (any case); None compares with everyone.
+        """
+        params = None
+        if gender is not None:
+            match = next((g for g in self.STRENGTH_GENDERS if g.lower() == str(gender).strip().lower()), None)
+            if match is None:
+                raise ValueError(f"gender must be one of {', '.join(self.STRENGTH_GENDERS)} or None, not {gender!r}")
+            params = {"gender": match}
+        return self._fetch_endpoint("strength_dist", query_params=params)
+
+    def get_strength_history(self, limit: int = 36500, **kwargs) -> Any:
+        """
+        Fetches the user's Strength Score history, newest first: overall, upper, lower and core per workout.
+
+        Tonal reads limit as a look-back of roughly that many days, not a row count (200 returns about the
+        last six months), so the default reaches back far enough for the whole history. Extra kwargs are sent
+        as query parameters.
+        """
+        params = {"limit": limit}
         params.update(kwargs)
         return self._fetch_endpoint("strength_history", query_params=params)
 
