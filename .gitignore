@@ -22,3 +22,8 @@ ENV/
 .coverage
 coverage-comment.md
 .pytest_cache/
+
+# Build output
+dist/
+build/
+*.egg-info/
