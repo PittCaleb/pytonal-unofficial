@@ -32,7 +32,7 @@ from pytonal_unofficial import TonalClient
 
 # Initialize the client 
 # (It will automatically pick up credentials from the environment variables)
-client = TonalClient(debug=True)
+client = TonalClient()
 
 # Authenticate with Auth0 and establish the session
 client.login()
@@ -156,15 +156,14 @@ pip install -e ".[test]"
 pytest
 ```
 
-## Debug Mode
-If you want visibility into the API calls being made, instantiate the client with debug=True. This will utilize Python's logging module to output request URLs, pagination progress, and authentication status to the console.
+## Logging
+The client logs through Python's standard `logging` module, to the `pytonal_unofficial` logger: each request's URL
+and status, retries, token refreshes and pagination progress. It prints nothing on its own. To see it:
 ```python
-client = TonalClient(debug=True)
+import logging
+logging.basicConfig(level=logging.DEBUG)                                # everything, including requests' own logs
+logging.getLogger("pytonal_unofficial").setLevel(logging.INFO)          # or just pytonal's retries and refreshes
 ```
-
-Without `debug`, the package logs to the standard `pytonal_unofficial` logger and prints nothing unless your
-application configures logging (for example `logging.getLogger("pytonal_unofficial").setLevel(logging.INFO)`).
-Turning `debug` on for one client doesn't change logging for any other client.
 
 ## License
 This project is licensed under the MIT License. See the LICENSE file for details.

@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 
@@ -37,7 +38,8 @@ def print_analysis(analysis_list, examined_count, movement_map):
 def main():
     print("\n--- Initializing Tonal Client ---")
 
-    tonal = TonalClient(debug=True)
+    logging.basicConfig(level=logging.DEBUG, format="%(levelname)s - %(message)s")
+    tonal = TonalClient()
 
     # 1. Authenticate
     tonal.login()

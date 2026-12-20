@@ -10,8 +10,6 @@ import datetime as _dt
 import json
 import logging
 import os
-import sys
-import threading
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 from urllib.parse import quote
@@ -20,26 +18,10 @@ import requests
 
 from .workouts import build_workout_sets
 
-# The package logs to "pytonal_unofficial" and leaves where that goes to the application, as libraries should.
+# The package logs to "pytonal_unofficial.client" and leaves where that goes to the application, as libraries
+# should: nothing is printed unless the app configures logging, e.g. logging.basicConfig(level=logging.DEBUG).
 logger = logging.getLogger(__name__)
 logger.addHandler(logging.NullHandler())
-
-# debug=True clients log to this child instead, which prints to stdout on its own. Turning debug on for one
-# client never changes the level or handlers other clients or the application rely on.
-_debug_logger = logging.getLogger(__name__ + ".debug")
-_debug_lock = threading.Lock()
-
-
-def _get_debug_logger() -> logging.Logger:
-    with _debug_lock:
-        if not _debug_logger.handlers:
-            handler = logging.StreamHandler(sys.stdout)
-            handler.setFormatter(logging.Formatter("%(levelname)s - %(message)s"))
-            _debug_logger.addHandler(handler)
-            _debug_logger.setLevel(logging.DEBUG)
-            _debug_logger.propagate = False
-    return _debug_logger
-
 
 # Tonal uses an all-zero UUID for "no coach" on custom workouts.
 NO_COACH_ID = "00000000-0000-0000-0000-000000000000"
@@ -124,7 +106,6 @@ class TonalClient:
             email: Optional[str] = None,
             password: Optional[str] = None,
             client_id: Optional[str] = None,
-            debug: bool = False,
             offline_access: bool = True,
     ):
         """
@@ -138,7 +119,7 @@ class TonalClient:
 
         To use an ID token you already have, with no email or password, see from_token().
         """
-        self._setup(debug, offline_access)
+        self._setup(offline_access)
 
         self.email = email or os.getenv("TONAL_EMAIL")
         self.password = password or os.getenv("TONAL_PASSWORD")
@@ -162,7 +143,6 @@ class TonalClient:
             id_token: str,
             user_id: Optional[str] = None,
             client_id: Optional[str] = None,
-            debug: bool = False,
     ) -> "TonalClient":
         """
         Creates a client from an ID token you already have (for example one kept in a web
@@ -174,7 +154,7 @@ class TonalClient:
         get_profile() before user endpoints.
         """
         client = cls.__new__(cls)
-        client._setup(debug, offline_access=False)
+        client._setup(offline_access=False)
         client.email = None
         client.password = None
         client.client_id = client_id or os.getenv("TONAL_CLIENT_ID")
@@ -182,12 +162,10 @@ class TonalClient:
         client.user_id = str(user_id) if user_id else None
         return client
 
-    def _setup(self, debug: bool, offline_access: bool) -> None:
+    def _setup(self, offline_access: bool) -> None:
         """State shared by __init__ and from_token()."""
-        self.debug = debug
         self.offline_access = offline_access
-
-        self.logger = _get_debug_logger() if self.debug else logger
+        self.logger = logger
 
         self.id_token: Optional[str] = None
         self.refresh_token: Optional[str] = None

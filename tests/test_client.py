@@ -391,23 +391,20 @@ def test_strength_distribution_rejects_other_genders(client):
         client.get_strength_distribution(gender="other")
 
 
-def test_debug_on_one_client_leaves_shared_logging_alone(monkeypatch):
+def test_clients_leave_logging_to_the_application():
     import logging
     shared = logging.getLogger("pytonal_unofficial")
     app_handler = logging.StreamHandler()
     shared.addHandler(app_handler)
     shared.setLevel(logging.ERROR)
     try:
-        quiet = TonalClient.from_token("tok")
-        loud = TonalClient.from_token("tok", debug=True)
+        client = TonalClient.from_token("tok")
         TonalClient.from_token("tok")
-        assert quiet.logger.name == "pytonal_unofficial.client" and quiet.logger.propagate   # reaches the app's config
-        assert quiet.logger.level == logging.NOTSET and not quiet.logger.isEnabledFor(logging.INFO)
-        assert app_handler in shared.handlers and shared.level == logging.ERROR   # not cleared or reset
-        assert loud.logger is not shared and loud.logger.isEnabledFor(logging.DEBUG)
-        assert not loud.logger.propagate and len(loud.logger.handlers) == 1
-        TonalClient.from_token("tok", debug=True)
-        assert len(loud.logger.handlers) == 1                                      # not added twice
+        assert client.logger.name == "pytonal_unofficial.client" and client.logger.propagate
+        assert client.logger.level == logging.NOTSET                              # never sets its own level
+        assert [type(h) for h in client.logger.handlers] == [logging.NullHandler]  # never adds output
+        assert app_handler in shared.handlers and shared.level == logging.ERROR   # the app's setup is untouched
     finally:
         shared.removeHandler(app_handler)
         shared.setLevel(logging.NOTSET)
+
