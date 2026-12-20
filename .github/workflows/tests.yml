@@ -27,8 +27,8 @@ jobs:
         # Oldest and newest supported (requires-python >= 3.11); coverage is reported from the newest.
         python-version: ["3.11", "3.14"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
