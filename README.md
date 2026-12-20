@@ -136,6 +136,7 @@ blocks = [
 ]
 # Modes: spotter, eccentric, chains, flex (Smart Flex), burnout, drop_set, warm_up.
 # A warm-up is an extra set at 60% before the first working set, as in Tonal's own builder.
+# Any mode can also be a list, one value per set: "drop_set": [False, True] is a regular set, then a drop set.
 sets = client.build_workout_sets(blocks)          # names must match Tonal's movement catalog
 print(client.get_workout_estimate(sets))           # {"duration": seconds}
 workout = client.create_custom_workout("Push Day", sets)

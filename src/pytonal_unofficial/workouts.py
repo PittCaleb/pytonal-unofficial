@@ -20,9 +20,12 @@ Each exercise needs "name" (an exact Tonal movement name, case ignored) or
 movements, default 10); timed movements take "duration" in seconds (default 30). Either
 can be one number for every set or a list with one number per set.
 Optional flags: spotter, eccentric, chains, flex (Smart Flex), burnout, drop_set, warm_up.
+The modes (all but warm_up) can be True for every set or a list with one True/False per
+set, e.g. "drop_set": [False, True] for a regular set followed by a drop set, as in
+Tonal's own coach workouts.
 
-A warm-up is one extra set before the first working set, at 60% weight, with the reps of
-the first working set unless "warm_up_reps" says otherwise. It does not count toward
+A warm-up is one extra set before the first working set, at 60% weight, with the reps and
+modes of the first working set (never a drop set) unless "warm_up_reps" says otherwise. It does not count toward
 "sets". Tonal puts every warm-up of a block in the block's first round, so when any
 exercise in a block has one, the working sets of the whole block start in round 2.
 """
@@ -86,10 +89,10 @@ def build_workout_sets(blocks: List[Dict[str, Any]], movements: List[Dict[str, A
         rounds = max([_sets(e) for e, _ in exercises] or [0])
         done = [0] * len(exercises)  # rows written so far per exercise: its "repetition" counter
 
-        def add(exercise, movement, exercise_index, round_number, target, warm_up):
+        def add(exercise, movement, exercise_index, round_number, target, set_index):
             done[exercise_index] += 1
             block_rows.append(_build_set(exercise, movement, block_index + 1, exercise_index + 1, round_number,
-                                         done[exercise_index], target, warm_up, block_start=not block_rows))
+                                         done[exercise_index], target, set_index, block_start=not block_rows))
 
         if warm_up_round:
             for exercise_index, (exercise, movement) in enumerate(exercises):
@@ -97,7 +100,7 @@ def build_workout_sets(blocks: List[Dict[str, Any]], movements: List[Dict[str, A
                     first = _targets(exercise, movement)[0]
                     warm_target = first if movement.get("countReps") is False else _positive_or(
                         exercise.get("warm_up_reps", exercise.get("warmUpReps")), first)
-                    add(exercise, movement, exercise_index, 1, warm_target, warm_up=True)
+                    add(exercise, movement, exercise_index, 1, warm_target, set_index=None)
 
         offset = 1 if warm_up_round else 0
         for round_number in range(1, rounds + 1):
@@ -105,7 +108,7 @@ def build_workout_sets(blocks: List[Dict[str, Any]], movements: List[Dict[str, A
                 if round_number > _sets(exercise):
                     continue
                 add(exercise, movement, exercise_index, round_number + offset,
-                    _targets(exercise, movement)[round_number - 1], warm_up=False)
+                    _targets(exercise, movement)[round_number - 1], set_index=round_number - 1)
         rows.extend(block_rows)
     return rows
 
@@ -135,12 +138,27 @@ def _targets(exercise: Dict[str, Any], movement: Dict[str, Any]) -> List[Any]:
     return [_positive_or(value, fallback)] * sets
 
 
+def _mode(exercise: Dict[str, Any], snake: str, camel: Optional[str], set_index: int) -> bool:
+    """A mode for one working set: True/False for every set, or a list with one value per set."""
+    value = exercise.get(snake, exercise.get(camel, False) if camel else False)
+    if isinstance(value, (list, tuple)):
+        if len(value) != _sets(exercise):
+            raise ValueError(f"Exercise {_label(exercise)!r} has {_sets(exercise)} sets but {len(value)} "
+                             f"'{snake}' values.")
+        return bool(value[set_index])
+    return bool(value)
+
+
 def _flag(exercise: Dict[str, Any], snake: str, camel: Optional[str] = None) -> bool:
     return bool(exercise.get(snake, exercise.get(camel, False) if camel else False))
 
 
 def _build_set(exercise: Dict[str, Any], movement: Dict[str, Any], block_number: int, set_group: int,
-               round_number: int, repetition: int, target: Any, warm_up: bool, block_start: bool) -> Dict[str, Any]:
+               round_number: int, repetition: int, target: Any, set_index: Optional[int],
+               block_start: bool) -> Dict[str, Any]:
+    """One row. set_index is the working set (from 0), or None for the warm-up, which takes the first set's modes."""
+    warm_up = set_index is None
+    at = 0 if warm_up else set_index
     row: Dict[str, Any] = {
         "movementId": movement["id"],
         "blockStart": block_start,
@@ -149,13 +167,14 @@ def _build_set(exercise: Dict[str, Any], movement: Dict[str, Any], block_number:
         "round": round_number,
         "repetition": repetition,
         "repetitionTotal": _sets(exercise) + (1 if _flag(exercise, "warm_up", "warmUp") else 0),
-        "burnout": _flag(exercise, "burnout"),
-        "spotter": _flag(exercise, "spotter"),
-        "eccentric": _flag(exercise, "eccentric"),
-        "chains": _flag(exercise, "chains"),
-        "flex": _flag(exercise, "flex"),
+        "burnout": _mode(exercise, "burnout", None, at),
+        "spotter": _mode(exercise, "spotter", None, at),
+        "eccentric": _mode(exercise, "eccentric", None, at),
+        "chains": _mode(exercise, "chains", None, at),
+        "flex": _mode(exercise, "flex", None, at),
         "warmUp": warm_up,
-        "dropSet": _flag(exercise, "drop_set", "dropSet"),
+        # Tonal never marks a warm-up as a drop set, even when every working set is one.
+        "dropSet": not warm_up and _mode(exercise, "drop_set", "dropSet", at),
         "weightPercentage": WARM_UP_WEIGHT_PERCENTAGE if warm_up else 100,
         "description": "",
     }
