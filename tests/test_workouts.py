@@ -50,3 +50,69 @@ def test_unknown_movements_are_all_reported():
 def test_sets_must_be_positive():
     with pytest.raises(ValueError, match="sets"):
         build_workout_sets([{"exercises": [{"name": "Plank", "sets": 0}]}], CATALOG)
+
+
+def _shape(rows):
+    return [(r["movementId"], r["round"], r["repetition"], r["repetitionTotal"], r.get("prescribedReps"),
+             r["warmUp"], r["weightPercentage"]) for r in rows]
+
+
+def test_warm_ups_take_the_first_round_like_tonals_own_builder():
+    # Same layout as a custom saved by Tonal's app: warm-ups for two of four movements.
+    rows = build_workout_sets([{"exercises": [
+        {"name": "Bench Press", "sets": 2, "reps": 10, "warm_up": True},
+        {"name": "Bent Over Row", "sets": 2, "reps": [12, 8], "warm_up": True, "warm_up_reps": 6},
+        {"name": "Alternating Lunge", "sets": 1, "reps": 5},
+    ]}], CATALOG)
+    assert _shape(rows) == [
+        ("bench", 1, 1, 3, 10, True, 60),
+        ("row", 1, 1, 3, 6, True, 60),
+        ("bench", 2, 2, 3, 10, False, 100),
+        ("row", 2, 2, 3, 12, False, 100),
+        ("lunge", 2, 1, 1, 10, False, 100),
+        ("bench", 3, 3, 3, 10, False, 100),
+        ("row", 3, 3, 3, 8, False, 100),
+    ]
+    assert rows[0]["blockStart"] and not any(r["blockStart"] for r in rows[1:])
+
+
+def test_a_block_without_warm_ups_starts_at_round_one():
+    rows = build_workout_sets([
+        {"exercises": [{"name": "Bench Press", "sets": 1, "warm_up": True}]},
+        {"exercises": [{"name": "Bent Over Row", "sets": 2, "reps": [10, 12]}]},
+    ], CATALOG)
+    assert _shape(rows)[2:] == [("row", 1, 1, 2, 10, False, 100), ("row", 2, 2, 2, 12, False, 100)]
+    assert rows[1]["blockStart"] is False and rows[2]["blockStart"] is True
+
+
+def test_smart_flex_and_the_other_modes_go_on_every_row():
+    rows = build_workout_sets([{"exercises": [
+        {"name": "Bench Press", "sets": 2, "flex": True, "spotter": True, "warm_up": True},
+        {"name": "Bent Over Row", "sets": 2, "chains": True, "burnout": True},
+        {"name": "Alternating Lunge", "sets": 2, "eccentric": True, "drop_set": True},
+    ]}], CATALOG)
+    bench = [r for r in rows if r["movementId"] == "bench"]
+    assert all(r["flex"] and r["spotter"] and not r["chains"] for r in bench)
+    assert all(r["chains"] and r["burnout"] and not r["flex"] for r in rows if r["movementId"] == "row")
+    assert all(r["eccentric"] and r["dropSet"] for r in rows if r["movementId"] == "lunge")
+
+
+def test_per_set_durations_for_timed_movements():
+    rows = build_workout_sets([{"exercises": [{"name": "Plank", "sets": 3, "duration": [30, 45, 60]}]}], CATALOG)
+    assert [r["prescribedDuration"] for r in rows] == [30, 45, 60]
+
+
+def test_warm_up_on_a_timed_movement_uses_the_first_duration():
+    rows = build_workout_sets([{"exercises": [{"name": "Plank", "sets": 1, "duration": [40], "warm_up": True}]}],
+                              CATALOG)
+    assert [(r["prescribedDuration"], r["warmUp"]) for r in rows] == [(40, True), (40, False)]
+
+
+def test_a_reps_list_must_have_one_value_per_set():
+    with pytest.raises(ValueError, match="3 sets but 2 'reps'"):
+        build_workout_sets([{"exercises": [{"name": "Bench Press", "sets": 3, "reps": [10, 8]}]}], CATALOG)
+
+
+def test_bad_values_in_a_reps_list_fall_back_to_the_default():
+    rows = build_workout_sets([{"exercises": [{"name": "Bench Press", "sets": 2, "reps": [0, 12]}]}], CATALOG)
+    assert [r["prescribedReps"] for r in rows] == [10, 12]

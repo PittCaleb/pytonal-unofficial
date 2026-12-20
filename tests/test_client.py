@@ -408,3 +408,21 @@ def test_clients_leave_logging_to_the_application():
         shared.removeHandler(app_handler)
         shared.setLevel(logging.NOTSET)
 
+
+
+@pytest.mark.parametrize("title, sets, message", [
+    ("", [{"movementId": "m1"}], "name"),
+    ("   ", [{"movementId": "m1"}], "name"),
+    (None, [{"movementId": "m1"}], "name"),
+    ("Push", [], "at least one set"),
+])
+def test_create_custom_workout_refuses_a_blank_name_or_no_sets(client, mocked, title, sets, message):
+    with pytest.raises(ValueError, match=message):
+        client.create_custom_workout(title, sets)
+    assert not mocked.calls
+
+
+def test_create_custom_workout_trims_the_name(client, mocked):
+    mocked.post(f"{API}/v6/user-workouts", json={"id": "w1"})
+    client.create_custom_workout("  Push  ", [{"movementId": "m1"}])
+    assert json.loads(mocked.calls[-1].request.body)["title"] == "Push"

@@ -9,16 +9,22 @@ by round, which is how Tonal runs supersets and circuits:
 
     blocks = [
         {"exercises": [
-            {"name": "Bench Press", "sets": 3, "reps": 10},
-            {"name": "Bent Over Row", "sets": 3, "reps": 10, "spotter": True},
+            {"name": "Bench Press", "sets": 3, "reps": [12, 10, 8], "warm_up": True},
+            {"name": "Bent Over Row", "sets": 3, "reps": 10, "spotter": True, "flex": True},
         ]},
         {"exercises": [{"name": "Plank", "sets": 2, "duration": 45}]},
     ]
 
 Each exercise needs "name" (an exact Tonal movement name, case ignored) or
 "movement_id", plus "sets". Rep-counted movements take "reps" (per side for alternating
-movements, default 10); timed movements take "duration" in seconds (default 30).
-Optional flags: spotter, eccentric, chains, burnout, drop_set, warm_up.
+movements, default 10); timed movements take "duration" in seconds (default 30). Either
+can be one number for every set or a list with one number per set.
+Optional flags: spotter, eccentric, chains, flex (Smart Flex), burnout, drop_set, warm_up.
+
+A warm-up is one extra set before the first working set, at 60% weight, with the reps of
+the first working set unless "warm_up_reps" says otherwise. It does not count toward
+"sets". Tonal puts every warm-up of a block in the block's first round, so when any
+exercise in a block has one, the working sets of the whole block start in round 2.
 """
 
 from typing import Any, Dict, List, Optional
@@ -26,6 +32,7 @@ from typing import Any, Dict, List, Optional
 DEFAULT_REPS = 10
 DEFAULT_DURATION_SECONDS = 30
 DURATION_RESISTANCE_LEVEL = 5
+WARM_UP_WEIGHT_PERCENTAGE = 60
 
 
 def resolve_movement(exercise: Dict[str, Any], movements: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -75,22 +82,57 @@ def build_workout_sets(blocks: List[Dict[str, Any]], movements: List[Dict[str, A
     rows: List[Dict[str, Any]] = []
     for block_index, exercises in enumerate(resolved_blocks):
         block_rows: List[Dict[str, Any]] = []
+        warm_up_round = any(_flag(e, "warm_up", "warmUp") for e, _ in exercises)
         rounds = max([_sets(e) for e, _ in exercises] or [0])
+        done = [0] * len(exercises)  # rows written so far per exercise: its "repetition" counter
+
+        def add(exercise, movement, exercise_index, round_number, target, warm_up):
+            done[exercise_index] += 1
+            block_rows.append(_build_set(exercise, movement, block_index + 1, exercise_index + 1, round_number,
+                                         done[exercise_index], target, warm_up, block_start=not block_rows))
+
+        if warm_up_round:
+            for exercise_index, (exercise, movement) in enumerate(exercises):
+                if _flag(exercise, "warm_up", "warmUp"):
+                    first = _targets(exercise, movement)[0]
+                    warm_target = first if movement.get("countReps") is False else _positive_or(
+                        exercise.get("warm_up_reps", exercise.get("warmUpReps")), first)
+                    add(exercise, movement, exercise_index, 1, warm_target, warm_up=True)
+
+        offset = 1 if warm_up_round else 0
         for round_number in range(1, rounds + 1):
             for exercise_index, (exercise, movement) in enumerate(exercises):
                 if round_number > _sets(exercise):
                     continue
-                block_rows.append(_build_set(exercise, movement, block_index + 1, exercise_index + 1,
-                                             round_number, block_start=not block_rows))
+                add(exercise, movement, exercise_index, round_number + offset,
+                    _targets(exercise, movement)[round_number - 1], warm_up=False)
         rows.extend(block_rows)
     return rows
 
 
 def _sets(exercise: Dict[str, Any]) -> int:
     sets = exercise.get("sets")
-    if not isinstance(sets, int) or sets < 1:
-        raise ValueError(f"Exercise {exercise.get('name') or exercise.get('movement_id')!r} needs 'sets' of 1 or more.")
+    if not isinstance(sets, int) or isinstance(sets, bool) or sets < 1:
+        raise ValueError(f"Exercise {_label(exercise)!r} needs 'sets' of 1 or more.")
     return sets
+
+
+def _label(exercise: Dict[str, Any]) -> Any:
+    return exercise.get("name") or exercise.get("movement_id") or exercise.get("movementId")
+
+
+def _targets(exercise: Dict[str, Any], movement: Dict[str, Any]) -> List[Any]:
+    """One rep count (or duration) per working set, from a single number or a list of them."""
+    timed = movement.get("countReps") is False
+    value = exercise.get("duration") if timed else exercise.get("reps")
+    fallback = DEFAULT_DURATION_SECONDS if timed else DEFAULT_REPS
+    sets = _sets(exercise)
+    if isinstance(value, (list, tuple)):
+        if len(value) != sets:
+            field = "duration" if timed else "reps"
+            raise ValueError(f"Exercise {_label(exercise)!r} has {sets} sets but {len(value)} '{field}' values.")
+        return [_positive_or(v, fallback) for v in value]
+    return [_positive_or(value, fallback)] * sets
 
 
 def _flag(exercise: Dict[str, Any], snake: str, camel: Optional[str] = None) -> bool:
@@ -98,32 +140,31 @@ def _flag(exercise: Dict[str, Any], snake: str, camel: Optional[str] = None) -> 
 
 
 def _build_set(exercise: Dict[str, Any], movement: Dict[str, Any], block_number: int, set_group: int,
-               round_number: int, block_start: bool) -> Dict[str, Any]:
+               round_number: int, repetition: int, target: Any, warm_up: bool, block_start: bool) -> Dict[str, Any]:
     row: Dict[str, Any] = {
         "movementId": movement["id"],
         "blockStart": block_start,
         "blockNumber": block_number,
         "setGroup": set_group,
         "round": round_number,
-        "repetition": round_number,
-        "repetitionTotal": _sets(exercise),
+        "repetition": repetition,
+        "repetitionTotal": _sets(exercise) + (1 if _flag(exercise, "warm_up", "warmUp") else 0),
         "burnout": _flag(exercise, "burnout"),
         "spotter": _flag(exercise, "spotter"),
         "eccentric": _flag(exercise, "eccentric"),
         "chains": _flag(exercise, "chains"),
-        "flex": False,
-        "warmUp": _flag(exercise, "warm_up", "warmUp"),
+        "flex": _flag(exercise, "flex"),
+        "warmUp": warm_up,
         "dropSet": _flag(exercise, "drop_set", "dropSet"),
-        "weightPercentage": 100,
+        "weightPercentage": WARM_UP_WEIGHT_PERCENTAGE if warm_up else 100,
         "description": "",
     }
     if movement.get("countReps") is False:
-        row["prescribedDuration"] = _positive_or(exercise.get("duration"), DEFAULT_DURATION_SECONDS)
+        row["prescribedDuration"] = target
         row["prescribedResistanceLevel"] = DURATION_RESISTANCE_LEVEL
     else:
         # Tonal counts both sides of an alternating movement; callers give reps per side.
-        reps = _positive_or(exercise.get("reps"), DEFAULT_REPS)
-        row["prescribedReps"] = reps * 2 if movement.get("isAlternating") else reps
+        row["prescribedReps"] = target * 2 if movement.get("isAlternating") else target
     return row
 
 

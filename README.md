@@ -129,11 +129,13 @@ GET and DELETE requests are retried on 5xx, 429 and network errors. Creates are 
 ```python
 blocks = [
     {"exercises": [  # a superset: exercises alternate round by round
-        {"name": "Bench Press", "sets": 3, "reps": 10},
-        {"name": "Bent Over Row", "sets": 3, "reps": 10, "spotter": True},
+        {"name": "Bench Press", "sets": 3, "reps": [12, 10, 8], "warm_up": True},  # reps per set
+        {"name": "Bent Over Row", "sets": 3, "reps": 10, "spotter": True, "flex": True},  # Smart Flex
     ]},
     {"exercises": [{"name": "Plank", "sets": 2, "duration": 45}]},  # timed movement, seconds
 ]
+# Modes: spotter, eccentric, chains, flex (Smart Flex), burnout, drop_set, warm_up.
+# A warm-up is an extra set at 60% before the first working set, as in Tonal's own builder.
 sets = client.build_workout_sets(blocks)          # names must match Tonal's movement catalog
 print(client.get_workout_estimate(sets))           # {"duration": seconds}
 workout = client.create_custom_workout("Push Day", sets)

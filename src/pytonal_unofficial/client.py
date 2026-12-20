@@ -833,9 +833,14 @@ class TonalClient:
         Saves a new custom workout to the user's account and returns Tonal's response
         (including its "id"). Takes the set rows from build_workout_sets().
         Not retried automatically: each successful call creates another workout.
+        Raises ValueError for a blank title or no sets, before asking Tonal.
         """
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("A custom workout needs a name.")
+        if not sets:
+            raise ValueError("A custom workout needs at least one set.")
         return self._send("POST", "custom_workouts", json_body={
-            "title": title,
+            "title": title.strip(),
             "sets": sets,
             "createdSource": "WorkoutBuilder",
         }, retry=False)
