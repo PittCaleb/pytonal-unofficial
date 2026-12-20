@@ -116,3 +116,25 @@ def test_a_reps_list_must_have_one_value_per_set():
 def test_bad_values_in_a_reps_list_fall_back_to_the_default():
     rows = build_workout_sets([{"exercises": [{"name": "Bench Press", "sets": 2, "reps": [0, 12]}]}], CATALOG)
     assert [r["prescribedReps"] for r in rows] == [10, 12]
+
+
+def test_a_drop_set_on_the_last_set_only_like_tonals_coach_workouts():
+    # "Chest and Triceps Drop Sets": warm-up, a regular set with Spotter, then a drop set without it.
+    rows = build_workout_sets([{"exercises": [
+        {"name": "Bench Press", "sets": 2, "reps": 8, "warm_up": True, "warm_up_reps": 6,
+         "spotter": [True, False], "drop_set": [False, True]},
+    ]}], CATALOG)
+    assert [(r["round"], r["prescribedReps"], r["warmUp"], r["spotter"], r["dropSet"]) for r in rows] == [
+        (1, 6, True, True, False), (2, 8, False, True, False), (3, 8, False, False, True)]
+
+
+def test_a_warm_up_is_never_a_drop_set():
+    rows = build_workout_sets([{"exercises": [{"name": "Bench Press", "sets": 2, "warm_up": True, "drop_set": True}]}],
+                              CATALOG)
+    assert [r["dropSet"] for r in rows] == [False, True, True]
+
+
+def test_a_mode_list_must_have_one_value_per_set():
+    with pytest.raises(ValueError, match="2 sets but 3 'drop_set'"):
+        build_workout_sets([{"exercises": [{"name": "Bench Press", "sets": 2, "drop_set": [False, False, True]}]}],
+                           CATALOG)
