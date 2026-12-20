@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [
-    { name = "Caleb Cohen", email = "caleb@hail2pitt.org" }
+    { name = "PittCaleb" }
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -32,7 +32,12 @@ test = ["pytest", "responses", "coverage"]
 
 [project.urls]
 Homepage = "https://github.com/PittCaleb/pytonal-unofficial"
+Source = "https://github.com/PittCaleb/pytonal-unofficial"
+Author = "https://github.com/PittCaleb"
 Issues = "https://github.com/PittCaleb/pytonal-unofficial/issues"
+
+[tool.setuptools.package-data]
+pytonal_unofficial = ["py.typed"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
