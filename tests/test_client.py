@@ -389,3 +389,25 @@ def test_strength_distribution_normalizes_gender(client, mocked, given, sent):
 def test_strength_distribution_rejects_other_genders(client):
     with pytest.raises(ValueError, match="gender must be one of Male, Female"):
         client.get_strength_distribution(gender="other")
+
+
+def test_debug_on_one_client_leaves_shared_logging_alone(monkeypatch):
+    import logging
+    shared = logging.getLogger("pytonal_unofficial")
+    app_handler = logging.StreamHandler()
+    shared.addHandler(app_handler)
+    shared.setLevel(logging.ERROR)
+    try:
+        quiet = TonalClient.from_token("tok")
+        loud = TonalClient.from_token("tok", debug=True)
+        TonalClient.from_token("tok")
+        assert quiet.logger.name == "pytonal_unofficial.client" and quiet.logger.propagate   # reaches the app's config
+        assert quiet.logger.level == logging.NOTSET and not quiet.logger.isEnabledFor(logging.INFO)
+        assert app_handler in shared.handlers and shared.level == logging.ERROR   # not cleared or reset
+        assert loud.logger is not shared and loud.logger.isEnabledFor(logging.DEBUG)
+        assert not loud.logger.propagate and len(loud.logger.handlers) == 1
+        TonalClient.from_token("tok", debug=True)
+        assert len(loud.logger.handlers) == 1                                      # not added twice
+    finally:
+        shared.removeHandler(app_handler)
+        shared.setLevel(logging.NOTSET)

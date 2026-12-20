@@ -162,5 +162,9 @@ If you want visibility into the API calls being made, instantiate the client wit
 client = TonalClient(debug=True)
 ```
 
+Without `debug`, the package logs to the standard `pytonal_unofficial` logger and prints nothing unless your
+application configures logging (for example `logging.getLogger("pytonal_unofficial").setLevel(logging.INFO)`).
+Turning `debug` on for one client doesn't change logging for any other client.
+
 ## License
 This project is licensed under the MIT License. See the LICENSE file for details.

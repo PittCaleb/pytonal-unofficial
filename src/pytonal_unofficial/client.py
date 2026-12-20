@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 from urllib.parse import quote
@@ -18,6 +19,27 @@ from urllib.parse import quote
 import requests
 
 from .workouts import build_workout_sets
+
+# The package logs to "pytonal_unofficial" and leaves where that goes to the application, as libraries should.
+logger = logging.getLogger(__name__)
+logger.addHandler(logging.NullHandler())
+
+# debug=True clients log to this child instead, which prints to stdout on its own. Turning debug on for one
+# client never changes the level or handlers other clients or the application rely on.
+_debug_logger = logging.getLogger(__name__ + ".debug")
+_debug_lock = threading.Lock()
+
+
+def _get_debug_logger() -> logging.Logger:
+    with _debug_lock:
+        if not _debug_logger.handlers:
+            handler = logging.StreamHandler(sys.stdout)
+            handler.setFormatter(logging.Formatter("%(levelname)s - %(message)s"))
+            _debug_logger.addHandler(handler)
+            _debug_logger.setLevel(logging.DEBUG)
+            _debug_logger.propagate = False
+    return _debug_logger
+
 
 # Tonal uses an all-zero UUID for "no coach" on custom workouts.
 NO_COACH_ID = "00000000-0000-0000-0000-000000000000"
@@ -165,18 +187,7 @@ class TonalClient:
         self.debug = debug
         self.offline_access = offline_access
 
-        self.logger = logging.getLogger(__name__)
-        self.logger.handlers.clear()
-
-        if self.debug:
-            self.logger.setLevel(logging.DEBUG)
-            handler = logging.StreamHandler(sys.stdout)
-            formatter = logging.Formatter('%(levelname)s - %(message)s')
-            handler.setFormatter(formatter)
-            self.logger.addHandler(handler)
-        else:
-            self.logger.setLevel(logging.WARNING)
-            self.logger.addHandler(logging.NullHandler())
+        self.logger = _get_debug_logger() if self.debug else logger
 
         self.id_token: Optional[str] = None
         self.refresh_token: Optional[str] = None
