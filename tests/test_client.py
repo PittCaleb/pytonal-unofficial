@@ -213,6 +213,23 @@ def test_update_missing_workout_raises(client, mocked):
         client.update_custom_workout("w1", [])
 
 
+def test_get_all_custom_workouts_pages_until_a_short_page(client, mocked):
+    first = [{"id": f"w{i}"} for i in range(100)]
+    mocked.get(f"{API}/v6/user-workouts", match=[matchers.header_matcher({"pg-offset": "0"})], json=first)
+    mocked.get(f"{API}/v6/user-workouts", match=[matchers.header_matcher({"pg-offset": "100"})], json=[{"id": "old"}])
+    found = client.get_all_custom_workouts()
+    assert len(found) == 101 and found[-1]["id"] == "old"
+
+
+def test_update_finds_a_custom_past_the_first_page(client, mocked):
+    mocked.get(f"{API}/v6/user-workouts", match=[matchers.header_matcher({"pg-offset": "0"})],
+               json=[{"id": f"w{i}"} for i in range(100)])
+    mocked.get(f"{API}/v6/user-workouts", match=[matchers.header_matcher({"pg-offset": "100"})], json=[{"id": "old"}])
+    mocked.get(f"{API}/v6/user-workouts/old", json={"id": "old", "title": "Old"})
+    mocked.put(f"{API}/v6/user-workouts/old", json={"id": "old"})
+    client.update_custom_workout("old", [{"movementId": "m"}], title="New")
+
+
 def test_share_returns_deep_link(client, mocked):
     mocked.post(f"{API}/v6/users/{USER}/user-workouts/w1/share", json={"deepLinkUrl": "https://link"})
     assert client.share_custom_workout("w1") == "https://link"
