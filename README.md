@@ -133,10 +133,12 @@ blocks = [
         {"name": "Bent Over Row", "sets": 3, "reps": 10, "spotter": True, "flex": True},  # Smart Flex
     ]},
     {"exercises": [{"name": "Plank", "sets": 2, "duration": 45}]},  # timed movement, seconds
+    {"exercises": [{"name": "Goblet Squat", "sets": 2, "timed": True, "duration": 30}]},  # a lift done for time
 ]
 # Modes: spotter, eccentric, chains, flex (Smart Flex), burnout, drop_set, warm_up.
 # A warm-up is an extra set at 60% before the first working set, as in Tonal's own builder.
 # Any mode can also be a list, one value per set: "drop_set": [False, True] is a regular set, then a drop set.
+# "timed" works the same way: True (or one True/False per set) runs a rep-counted lift for "duration" seconds.
 sets = client.build_workout_sets(blocks)          # names must match Tonal's movement catalog
 print(client.get_workout_estimate(sets))           # {"duration": seconds}
 workout = client.create_custom_workout("Push Day", sets)

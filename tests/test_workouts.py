@@ -138,3 +138,24 @@ def test_a_mode_list_must_have_one_value_per_set():
     with pytest.raises(ValueError, match="2 sets but 3 'drop_set'"):
         build_workout_sets([{"exercises": [{"name": "Bench Press", "sets": 2, "drop_set": [False, False, True]}]}],
                            CATALOG)
+
+
+def test_a_lift_can_run_for_time_at_its_usual_weight():
+    rows = build_workout_sets([{"exercises": [
+        {"name": "Alternating Lunge", "sets": 2, "timed": True, "duration": [30, 45], "warm_up": True},
+    ]}], CATALOG)
+    assert [(r["prescribedDuration"], r["warmUp"]) for r in rows] == [(30, True), (30, False), (45, False)]
+    assert not any("prescribedReps" in r or "prescribedResistanceLevel" in r for r in rows)
+    assert rows[0]["weightPercentage"] == 60 and rows[1]["weightPercentage"] == 100
+
+
+def test_timed_can_change_set_by_set():
+    rows = build_workout_sets([{"exercises": [
+        {"name": "Bench Press", "sets": 3, "timed": [False, False, True], "reps": [10, 8, 0], "duration": 40},
+    ]}], CATALOG)
+    assert [(r.get("prescribedReps"), r.get("prescribedDuration")) for r in rows] == [(10, None), (8, None), (None, 40)]
+
+
+def test_a_timed_lift_defaults_to_thirty_seconds():
+    rows = build_workout_sets([{"exercises": [{"name": "Bench Press", "sets": 1, "timed": True, "reps": 12}]}], CATALOG)
+    assert rows[0]["prescribedDuration"] == 30 and "prescribedReps" not in rows[0]

@@ -19,6 +19,10 @@ Each exercise needs "name" (an exact Tonal movement name, case ignored) or
 "movement_id", plus "sets". Rep-counted movements take "reps" (per side for alternating
 movements, default 10); timed movements take "duration" in seconds (default 30). Either
 can be one number for every set or a list with one number per set.
+"timed": True runs a rep-counted movement for time instead, at your usual weight, as Tonal's
+own workouts often do ("30 seconds of Goblet Squats"): its sets take "duration" rather than
+"reps". It can also be a list with one True/False per set, each set then taking its number
+from "duration" or "reps" (a list there has one entry per set; the other kind's are ignored).
 Optional flags: spotter, eccentric, chains, flex (Smart Flex), burnout, drop_set, warm_up.
 The modes (all but warm_up) can be True for every set or a list with one True/False per
 set, e.g. "drop_set": [False, True] for a regular set followed by a drop set, as in
@@ -98,7 +102,7 @@ def build_workout_sets(blocks: List[Dict[str, Any]], movements: List[Dict[str, A
             for exercise_index, (exercise, movement) in enumerate(exercises):
                 if _flag(exercise, "warm_up", "warmUp"):
                     first = _targets(exercise, movement)[0]
-                    warm_target = first if movement.get("countReps") is False else _positive_or(
+                    warm_target = first if _is_timed(exercise, movement, 0) else _positive_or(
                         exercise.get("warm_up_reps", exercise.get("warmUpReps")), first)
                     add(exercise, movement, exercise_index, 1, warm_target, set_index=None)
 
@@ -124,18 +128,25 @@ def _label(exercise: Dict[str, Any]) -> Any:
     return exercise.get("name") or exercise.get("movement_id") or exercise.get("movementId")
 
 
+def _is_timed(exercise: Dict[str, Any], movement: Dict[str, Any], set_index: int) -> bool:
+    """Whether a working set runs for time: always for a timed movement, else when "timed" says so."""
+    return movement.get("countReps") is False or _mode(exercise, "timed", None, set_index)
+
+
 def _targets(exercise: Dict[str, Any], movement: Dict[str, Any]) -> List[Any]:
     """One rep count (or duration) per working set, from a single number or a list of them."""
-    timed = movement.get("countReps") is False
-    value = exercise.get("duration") if timed else exercise.get("reps")
-    fallback = DEFAULT_DURATION_SECONDS if timed else DEFAULT_REPS
     sets = _sets(exercise)
-    if isinstance(value, (list, tuple)):
-        if len(value) != sets:
-            field = "duration" if timed else "reps"
-            raise ValueError(f"Exercise {_label(exercise)!r} has {sets} sets but {len(value)} '{field}' values.")
-        return [_positive_or(v, fallback) for v in value]
-    return [_positive_or(value, fallback)] * sets
+    out = []
+    for set_index in range(sets):
+        timed = _is_timed(exercise, movement, set_index)
+        field = "duration" if timed else "reps"
+        value = exercise.get(field)
+        if isinstance(value, (list, tuple)):
+            if len(value) != sets:
+                raise ValueError(f"Exercise {_label(exercise)!r} has {sets} sets but {len(value)} '{field}' values.")
+            value = value[set_index]
+        out.append(_positive_or(value, DEFAULT_DURATION_SECONDS if timed else DEFAULT_REPS))
+    return out
 
 
 def _mode(exercise: Dict[str, Any], snake: str, camel: Optional[str], set_index: int) -> bool:
@@ -181,6 +192,9 @@ def _build_set(exercise: Dict[str, Any], movement: Dict[str, Any], block_number:
     if movement.get("countReps") is False:
         row["prescribedDuration"] = target
         row["prescribedResistanceLevel"] = DURATION_RESISTANCE_LEVEL
+    elif _is_timed(exercise, movement, at):
+        # A lift done for time, at the usual weight: Tonal's own workouts give these a duration and no reps.
+        row["prescribedDuration"] = target
     else:
         # Tonal counts both sides of an alternating movement; callers give reps per side.
         row["prescribedReps"] = target * 2 if movement.get("isAlternating") else target
