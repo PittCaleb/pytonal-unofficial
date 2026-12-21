@@ -730,9 +730,40 @@ class TonalClient:
         return self._fetch_endpoint("calendar", query_params=params)
 
     def get_workout_signups(self, offset: int = 0, limit: int = 100) -> List[Dict[str, Any]]:
-        """Fetches the workouts on the user's calendar: one entry (id, workoutId, plannedDate) per workout and day."""
+        """
+        Fetches the workouts on the user's calendar: one entry (id, workoutId, plannedDate) per workout and day.
+        Tonal leaves out days that have started (UTC), so a workout scheduled for today is not listed here;
+        get_calendar() shows it.
+        """
         items, _ = self._fetch_page("workout_signups", offset, limit)
         return items
+
+    def _scheduled(self, day: Optional[str] = None) -> List[Dict[str, Any]]:
+        """
+        The calendar's signups (id, workoutId, plannedDate), today's included.
+
+        get_workout_signups() leaves out any signup whose plannedDate (midnight UTC) has already passed, so a
+        workout scheduled for today (UTC) never appears there. Today's come from the calendar instead, whose
+        tiles carry their workoutSignupId. The calendar is read only when `day` is today or not given.
+        """
+        signups = [s for s in self.get_workout_signups() if isinstance(s, dict)]
+        today = self._utc_today()
+        if day is not None and day != today:
+            return signups
+        seen = {s.get("id") for s in signups}
+        calendar = self.get_calendar(today, today, include_recent_activities=False,
+                                     include_recommendations=False, include_daily_lift=False)
+        days = calendar.get("dailySchedules") if isinstance(calendar, dict) else None
+        for entry in days or []:
+            if not isinstance(entry, dict) or str(entry.get("date", ""))[:10] != today:
+                continue
+            for tile in entry.get("tiles") or []:
+                signup_id = tile.get("workoutSignupId") if isinstance(tile, dict) else None
+                if signup_id and signup_id not in seen:
+                    seen.add(signup_id)
+                    signups.append({"id": signup_id, "workoutId": tile.get("workoutId"),
+                                    "plannedDate": f"{today}T00:00:00Z"})
+        return signups
 
     def schedule_workout(self, workout_id: str, date: Union[str, _dt.date]) -> Dict[str, Any]:
         """
@@ -747,7 +778,7 @@ class TonalClient:
             raise ValueError(f"Tonal's calendar starts at {today} (it follows UTC dates), so {day} cannot be scheduled.")
 
         def find_signup() -> Optional[Dict[str, Any]]:
-            for signup in self.get_workout_signups():
+            for signup in self._scheduled(day):
                 if signup.get("workoutId") == workout_id and str(signup.get("plannedDate", ""))[:10] == day:
                     return signup
             return None
@@ -785,7 +816,7 @@ class TonalClient:
         day = self._iso_date(date) if date is not None else None
         today = self._utc_today()
         removed = set()
-        for signup in self.get_workout_signups():
+        for signup in self._scheduled(day):
             planned = str(signup.get("plannedDate", ""))[:10]
             if signup.get("workoutId") != workout_id:
                 continue
