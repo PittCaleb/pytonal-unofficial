@@ -253,9 +253,52 @@ def test_unschedule_all_upcoming(client, mocked, monkeypatch):
         {"id": "s2", "workoutId": "w1", "plannedDate": "2026-12-22T00:00:00.000Z"},
         {"id": "x", "workoutId": "w2", "plannedDate": "2026-12-22T00:00:00.000Z"},
     ])
+    mocked.get(f"{API}/v6/users/{USER}/calendar", json={"dailySchedules": [{"date": "2026-12-19", "tiles": [
+        {"type": "CUSTOM_WORKOUT", "workoutId": "w1", "workoutSignupId": "t1"}]}]})
     mocked.delete(f"{API}/v6/users/{USER}/workout-signups/s1", status=204)
     mocked.delete(f"{API}/v6/users/{USER}/workout-signups/s2", status=204)
-    assert client.unschedule_workout("w1") == ["2026-12-20", "2026-12-22"]
+    mocked.delete(f"{API}/v6/users/{USER}/workout-signups/t1", status=204)
+    assert client.unschedule_workout("w1") == ["2026-12-19", "2026-12-20", "2026-12-22"]
+
+
+def calendar_today(*tiles):
+    return {"dailySchedules": [{"date": "2026-12-19", "tiles": list(tiles)}]}
+
+
+def test_schedule_for_today_confirms_from_the_calendar(client, mocked, monkeypatch):
+    # Tonal's signup list leaves out days that have started (UTC), so today's signups show only on the calendar.
+    monkeypatch.setattr(TonalClient, "_utc_today", staticmethod(lambda: "2026-12-19"))
+    signups = f"{API}/v6/users/{USER}/workout-signups"
+    calendar = f"{API}/v6/users/{USER}/calendar"
+    mocked.get(signups, json=[])
+    mocked.get(calendar, match=[matchers.query_param_matcher({
+        "upcomingStartDate": "2026-12-19", "upcomingEndDate": "2026-12-19", "includeRecentActivities": "false",
+        "includeRecommendations": "false", "includeDailyLift": "false"})],
+        json=calendar_today({"type": "PROGRAM_WORKOUT", "workoutId": "p1"}))
+    mocked.post(signups, json={})
+    mocked.get(signups, json=[])
+    mocked.get(calendar, json=calendar_today({"type": "CUSTOM_WORKOUT", "workoutId": "w1", "workoutSignupId": "t1"}))
+    result = client.schedule_workout("w1", "2026-12-19")
+    assert result == {"status": "scheduled", "workoutId": "w1", "date": "2026-12-19", "workoutSignupId": "t1"}
+
+
+def test_schedule_for_today_does_not_double_book(client, mocked, monkeypatch):
+    monkeypatch.setattr(TonalClient, "_utc_today", staticmethod(lambda: "2026-12-19"))
+    mocked.get(f"{API}/v6/users/{USER}/workout-signups", json=[])
+    mocked.get(f"{API}/v6/users/{USER}/calendar",
+               json=calendar_today({"type": "CUSTOM_WORKOUT", "workoutId": "w1", "workoutSignupId": "t1"}))
+    assert client.schedule_workout("w1", "2026-12-19")["status"] == "already_scheduled"
+    assert len(mocked.calls) == 2
+
+
+def test_unschedule_today_finds_it_on_the_calendar(client, mocked, monkeypatch):
+    monkeypatch.setattr(TonalClient, "_utc_today", staticmethod(lambda: "2026-12-19"))
+    mocked.get(f"{API}/v6/users/{USER}/workout-signups", json=[])
+    mocked.get(f"{API}/v6/users/{USER}/calendar", json=calendar_today(
+        {"type": "CUSTOM_WORKOUT", "workoutId": "w1", "workoutSignupId": "t1"},
+        {"type": "CUSTOM_WORKOUT", "workoutId": "w2", "workoutSignupId": "t2"}, "junk"))
+    mocked.delete(f"{API}/v6/users/{USER}/workout-signups/t1", status=204)
+    assert client.unschedule_workout("w1", "2026-12-19") == ["2026-12-19"]
 
 
 def test_logout_revokes_refresh_token(client, mocked):

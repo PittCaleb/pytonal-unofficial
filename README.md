@@ -111,7 +111,7 @@ GET and DELETE requests are retried on 5xx, 429 and network errors. Creates are 
 
 ### Calendar
 - get_calendar(start_date, end_date): The Tonal calendar between two dates (upcoming days only).
-- get_workout_signups(): Every workout on the calendar, one entry per workout and day.
+- get_workout_signups(): Workouts on the calendar, one entry per workout and day, from tomorrow (UTC) on: Tonal leaves out today's, which get_calendar() shows.
 - schedule_workout(workout_id, date): Adds a workout to the calendar (won't double-book).
 - unschedule_workout(workout_id, date=None): Removes it from one date, or from every upcoming date.
 - delete_workout_signup(signup_id): Removes one calendar entry.
