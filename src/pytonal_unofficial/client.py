@@ -836,10 +836,21 @@ class TonalClient:
         items, _ = self._fetch_page("custom_workouts", offset, limit)
         return items
 
+    def get_all_custom_workouts(self, page_size: int = 100, max_pages: int = 50) -> List[Dict[str, Any]]:
+        """Fetches every custom workout, newest first, one page of `page_size` at a time."""
+        out: List[Dict[str, Any]] = []
+        for page in range(max_pages):
+            items, total = self._fetch_page("custom_workouts", page * page_size, page_size)
+            items = [i for i in items if isinstance(i, dict)]
+            out.extend(items)
+            if len(items) < page_size or (total is not None and len(out) >= total):
+                break
+        return out
+
     def get_custom_workout(self, workout_id: str) -> Dict[str, Any]:
         """
         Fetches one custom workout with its sets. Note: Tonal still answers this for a
-        deleted workout, so use get_custom_workouts() to check that one exists.
+        deleted workout, so use get_all_custom_workouts() to check that one exists.
         """
         return self._fetch_endpoint("custom_workout", path_kwargs={"workout_id": workout_id})
 
@@ -883,7 +894,7 @@ class TonalClient:
         its ID, so calendar entries and share links still point to it. Pass the full new
         list of sets, not just the changes.
         """
-        if not any(w.get("id") == workout_id for w in self.get_custom_workouts()):
+        if not any(w.get("id") == workout_id for w in self.get_all_custom_workouts()):
             raise ValueError(f"No custom workout {workout_id} on this account.")
 
         current = self.get_custom_workout(workout_id)

@@ -117,11 +117,12 @@ GET and DELETE requests are retried on 5xx, 429 and network errors. Creates are 
 - delete_workout_signup(signup_id): Removes one calendar entry.
 
 ### Custom Workouts
-- get_custom_workouts(): Lists the user's custom workouts.
+- get_custom_workouts(offset=0, limit=100): One page of the user's custom workouts, newest first.
 - get_custom_workout(workout_id): One custom workout, with its sets.
 - build_workout_sets(blocks): Turns a simple block description into Tonal's set rows (see below).
 - get_workout_estimate(sets): How long a workout would take, without saving it.
 - create_custom_workout(title, sets): Saves a new custom workout.
+- get_all_custom_workouts(): Every custom workout, newest first, paging past the first 100.
 - update_custom_workout(workout_id, sets, title=None): Replaces a custom workout's sets, keeping its ID.
 - delete_custom_workout(workout_id): Permanently deletes a custom workout.
 - share_custom_workout(workout_id): Returns a deep link that opens the workout in the Tonal app.
