@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pytonal-unofficial"
-version = "0.2.0"
+version = "0.2.1"
 description = "An unofficial, reverse-engineered Python client for Tonal. Not affiliated with or endorsed by Tonal."
 readme = "README.md"
 requires-python = ">=3.11"
