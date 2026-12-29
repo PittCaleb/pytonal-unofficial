@@ -56,6 +56,15 @@ def test_login_bad_password_raises_auth_error(mocked):
         c.login()
 
 
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_login_when_tonal_is_busy_is_not_a_rejected_password(mocked, status):
+    mocked.post(TonalClient.AUTH_URL, status=status, json={"error": "too_many_requests"})
+    c = TonalClient(email="a@example.com", password="pw", client_id="cid")
+    with pytest.raises(TonalApiError) as raised:
+        c.login()
+    assert raised.value.status == status
+
+
 def test_401_uses_refresh_token_then_retries(client, mocked):
     client.refresh_token = "r1"
     new_token = make_jwt(time.time() + 7200)

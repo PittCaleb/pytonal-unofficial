@@ -181,6 +181,9 @@ class TonalClient:
         """
         Authenticates with Auth0 using email and password and stores the ID token, plus a
         refresh token when the client was created with offline_access=True.
+
+        Raises TonalAuthError if Tonal rejects the email and password, and TonalApiError if it's
+        limiting sign-ins (429) or down (5xx), when the same ones may work later.
         """
         if not self.email or not self.password:
             raise TonalAuthError("This client has no email and password, so it cannot sign in. Sign in again.")
@@ -200,6 +203,9 @@ class TonalClient:
             if response.status_code in (401, 403) or "invalid_grant" in description or \
                     "wrong email or password" in description.lower():
                 raise TonalAuthError("Tonal rejected that email or password.")
+            if response.status_code == 429 or response.status_code >= 500:
+                # Tonal is busy or down, which says nothing about the password.
+                raise TonalApiError(response.status_code, "POST", "/oauth/token", description, response=response)
             raise TonalAuthError(f"Tonal sign-in failed (HTTP {response.status_code}): {description}")
 
         self._store_tokens(response.json())
