@@ -83,7 +83,7 @@ Once authenticated and initialized via get_profile(), the following methods are 
 - logout(): Revokes the refresh token with Auth0 and clears the session.
 - close(): Closes the HTTP session (also done by `with TonalClient() as client:`).
 
-GET and DELETE requests are retried on 5xx, 429 and network errors. Creates are never retried automatically, so a workout is never saved twice. Every request has a timeout. API errors raise `TonalApiError` (a `requests.HTTPError` with `.status` and `.body`); rejected credentials raise `TonalAuthError`.
+GET and DELETE requests are retried on 5xx, 429 and network errors. Creates are never retried automatically, so a workout is never saved twice. Every request has a timeout. API errors raise `TonalApiError` (a `requests.HTTPError` with `.status` and `.body`); rejected credentials raise `TonalAuthError`. A sign-in Tonal turns away because it's busy (429) or down (5xx) raises `TonalApiError`, since the password may be fine.
 
 ### Core User Data
 - get_profile(): Fetches the user profile and internal User ID.

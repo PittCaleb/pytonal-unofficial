@@ -281,7 +281,14 @@ def test_logout_still_clears_the_session_when_revoking_fails(client, mocked):
 def test_sign_in_error_with_a_plain_text_body(mocked):
     mocked.post(TonalClient.AUTH_URL, status=500, body="Service Unavailable")
     client = TonalClient(email="a@example.com", password="pw", client_id="cid")
-    with pytest.raises(TonalAuthError, match="Service Unavailable"):
+    with pytest.raises(TonalApiError, match="Service Unavailable"):   # Tonal is down; the password may be fine
+        client.login()
+
+
+def test_other_sign_in_errors_say_what_tonal_said(mocked):
+    mocked.post(TonalClient.AUTH_URL, status=400, body="Bad client")
+    client = TonalClient(email="a@example.com", password="pw", client_id="cid")
+    with pytest.raises(TonalAuthError, match="HTTP 400.*Bad client"):
         client.login()
 
 
